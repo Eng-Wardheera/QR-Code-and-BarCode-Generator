@@ -1,445 +1,2005 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Advanced System Dashboard</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QR & Barcode Generator</title>
 
-    <style>
+<!-- QR Code Library -->
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
 
-        *{
-            margin:0;
-            padding:0;
-            box-sizing:border-box;
-            font-family:Arial;
-        }
+<!-- Barcode Library -->
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 
-        body{
-            background:#050816;
-            color:white;
-            overflow-x:hidden;
-        }
+<!-- Icons -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
 
-        /* =========================
-           SIDEBAR
-        ========================== */
+<style>
+:root {
+    --primary: #4f46e5;
+    --primary-dark: #3730a3;
+    --bg: #f4f6fb;
+    --white: #ffffff;
+    --text: #182230;
+    --muted: #778196;
+    --border: #e5e9f2;
+    --success: #16a34a;
+    --danger: #dc2626;
+    --radius: 15px;
+    --shadow: 0 8px 30px rgba(25,35,70,.06);
+}
 
-        .sidebar{
-            position:fixed;
-            left:0;
-            top:0;
-            width:270px;
-            height:100vh;
-            background:#0c1224;
-            border-right:1px solid rgba(255,255,255,0.08);
-            padding:25px;
-        }
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
 
-        .logo{
-            font-size:30px;
-            font-weight:bold;
-            color:cyan;
-            margin-bottom:40px;
-        }
+body {
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+}
 
-        .menu{
-            list-style:none;
-        }
+button, input, select, textarea {
+    font: inherit;
+}
 
-        .menu li{
-            margin-bottom:15px;
-        }
+button {
+    cursor: pointer;
+}
 
-        .menu button{
-            width:100%;
-            padding:16px;
-            background:#111827;
-            border:none;
-            border-radius:15px;
-            color:white;
-            cursor:pointer;
-            text-align:left;
-            font-size:16px;
-            transition:0.3s;
-        }
+.app {
+    min-height: 100vh;
+}
 
-        .menu button:hover{
-            background:cyan;
-            color:black;
-            transform:translateX(5px);
-        }
+/* HEADER */
 
-        /* =========================
-           DROPDOWN
-        ========================== */
+.header {
+    height: 75px;
+    background: var(--white);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 5%;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+}
 
-        .dropdown{
-            display:none;
-            padding-left:15px;
-            margin-top:10px;
-        }
+.logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
 
-        .dropdown a{
-            display:block;
-            padding:12px;
-            text-decoration:none;
-            color:#b8c1ec;
-            background:#0f172a;
-            margin-top:8px;
-            border-radius:10px;
-            transition:0.3s;
-        }
+.logo-icon {
+    width: 43px;
+    height: 43px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: var(--primary);
+    color: white;
+    font-size: 20px;
+}
 
-        .dropdown a:hover{
-            background:#00ffff33;
-            color:cyan;
-        }
+.logo h2 {
+    font-size: 18px;
+    font-weight: 800;
+}
 
-        /* =========================
-           MAIN CONTENT
-        ========================== */
+.logo p {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 3px;
+}
 
-        .main{
-            margin-left:270px;
-            padding:30px;
-        }
+.header-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
 
-        .topbar{
-            display:flex;
-            justify-content:space-between;
-            align-items:center;
-            margin-bottom:30px;
-        }
+.status {
+    background: #ecfdf3;
+    color: #15803d;
+    padding: 8px 13px;
+    border-radius: 30px;
+    font-size: 12px;
+    font-weight: 700;
+}
 
-        .topbar h1{
-            color:cyan;
-            font-size:38px;
-        }
+.header-btn {
+    width: 39px;
+    height: 39px;
+    background: #f1f2f9;
+    border: none;
+    border-radius: 10px;
+    color: var(--text);
+}
 
-        .profile{
-            width:55px;
-            height:55px;
-            border-radius:50%;
-            background:cyan;
-        }
+/* MAIN */
 
-        /* =========================
-           CARDS
-        ========================== */
+.container {
+    max-width: 1250px;
+    padding: 35px 22px;
+    margin: auto;
+}
 
-        .grid{
-            display:grid;
-            grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
-            gap:25px;
-        }
+.page-heading {
+    margin-bottom: 25px;
+}
 
-        .card{
-            background:rgba(255,255,255,0.04);
-            border:1px solid rgba(255,255,255,0.08);
-            border-radius:25px;
-            padding:25px;
-            backdrop-filter:blur(15px);
-            transition:0.3s;
-        }
+.page-heading h1 {
+    font-size: 27px;
+    font-weight: 800;
+    margin-bottom: 8px;
+}
 
-        .card:hover{
-            transform:translateY(-6px);
-            box-shadow:0 0 25px rgba(0,255,255,0.2);
-        }
+.page-heading p {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.6;
+}
 
-        .card h2{
-            margin-bottom:20px;
-            color:cyan;
-        }
+/* STATISTICS */
 
-        .status{
-            font-size:35px;
-            font-weight:bold;
-            margin-bottom:25px;
-        }
+.stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 17px;
+    margin-bottom: 25px;
+}
 
-        input[type=range]{
-            width:100%;
-            margin-bottom:20px;
-        }
+.stat-card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 19px;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
 
-        button.action{
-            width:100%;
-            padding:15px;
-            border:none;
-            border-radius:15px;
-            background:cyan;
-            color:black;
-            font-weight:bold;
-            cursor:pointer;
-            transition:0.3s;
-        }
+.stat-icon {
+    width: 45px;
+    height: 45px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-size: 19px;
+}
 
-        button.action:hover{
-            background:white;
-        }
+.stat-icon.purple {
+    color: #4f46e5;
+    background: #eef2ff;
+}
 
-        /* =========================
-           POWER CARD
-        ========================== */
+.stat-icon.green {
+    color: #16a34a;
+    background: #dcfce7;
+}
 
-        .danger button{
-            margin-top:15px;
-        }
+.stat-icon.orange {
+    color: #ea580c;
+    background: #ffedd5;
+}
 
-        .shutdown{
-            background:red !important;
-            color:white !important;
-        }
+.stat-card h3 {
+    font-size: 22px;
+    font-weight: 800;
+}
 
-        .restart{
-            background:orange !important;
-            color:black !important;
-        }
+.stat-card p {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 3px;
+}
 
-        /* =========================
-           MOBILE
-        ========================== */
+/* GENERATOR LAYOUT */
 
-        @media(max-width:900px){
+.generator {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr);
+    gap: 22px;
+    align-items: start;
+}
 
-            .sidebar{
-                width:100%;
-                height:auto;
-                position:relative;
-            }
+.panel {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+}
 
-            .main{
-                margin-left:0;
-            }
+.panel-heading {
+    padding: 20px 22px;
+    border-bottom: 1px solid var(--border);
+}
 
-        }
+.panel-heading h3 {
+    font-size: 16px;
+    font-weight: 800;
+}
 
-    </style>
+.panel-heading p {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 5px;
+}
+
+.panel-body {
+    padding: 22px;
+}
+
+/* TYPE TABS */
+
+.type-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 23px;
+}
+
+.type-tab {
+    border: 1px solid var(--border);
+    padding: 14px;
+    border-radius: 12px;
+    background: #fff;
+    color: var(--muted);
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    transition: .2s;
+}
+
+.type-tab.active {
+    border-color: var(--primary);
+    background: #eef2ff;
+    color: var(--primary);
+}
+
+.type-tab i {
+    font-size: 18px;
+}
+
+/* FORM */
+
+.field {
+    margin-bottom: 18px;
+}
+
+.field label {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 9px;
+}
+
+.field label span {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.input,
+.select,
+.textarea {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: white;
+    padding: 12px 14px;
+    outline: none;
+    color: var(--text);
+    transition: .2s;
+    font-size: 13px;
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(79,70,229,.09);
+}
+
+.textarea {
+    resize: vertical;
+    min-height: 110px;
+    line-height: 1.6;
+}
+
+.input-hint {
+    color: var(--muted);
+    font-size: 11px;
+    margin-top: 7px;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+}
+
+.color-input {
+    width: 100%;
+    height: 44px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: white;
+    cursor: pointer;
+}
+
+.range-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.range-wrap input {
+    flex: 1;
+    accent-color: var(--primary);
+}
+
+.range-value {
+    min-width: 40px;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: right;
+}
+
+.generate-btn {
+    border: none;
+    border-radius: 11px;
+    width: 100%;
+    padding: 15px;
+    background: var(--primary);
+    color: white;
+    font-weight: 800;
+    font-size: 14px;
+    margin-top: 5px;
+    transition: .2s;
+}
+
+.generate-btn:hover {
+    background: var(--primary-dark);
+    transform: translateY(-1px);
+}
+
+.generate-btn i {
+    margin-right: 8px;
+}
+
+/* PREVIEW */
+
+.preview-area {
+    background: #f8f9fc;
+    border: 1px dashed #d7ddec;
+    border-radius: 13px;
+    min-height: 315px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 25px;
+    overflow: hidden;
+}
+
+.preview-placeholder {
+    text-align: center;
+    color: var(--muted);
+}
+
+.preview-placeholder i {
+    font-size: 45px;
+    color: #cbd1df;
+    margin-bottom: 15px;
+}
+
+.preview-placeholder h4 {
+    font-size: 14px;
+    color: #526078;
+    margin-bottom: 7px;
+}
+
+.preview-placeholder p {
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+#qrCanvas {
+    display: none;
+    max-width: 100%;
+    height: auto;
+    background: white;
+}
+
+#barcodeSvg {
+    display: none;
+    max-width: 100%;
+    height: auto;
+    background: white;
+}
+
+.result-info {
+    margin-top: 17px;
+    padding: 13px;
+    border-radius: 10px;
+    background: #f8f9fc;
+    display: none;
+}
+
+.result-info strong {
+    font-size: 12px;
+}
+
+.result-info p {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 5px;
+    word-break: break-all;
+    line-height: 1.5;
+}
+
+.result-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 17px;
+}
+
+.action-btn {
+    border: 1px solid var(--border);
+    background: white;
+    color: var(--text);
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    transition: .2s;
+}
+
+.action-btn:hover {
+    background: #f1f2ff;
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.action-btn.primary {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: white;
+}
+
+.action-btn:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+/* EXTRA INFO */
+
+.info-box {
+    background: #eef2ff;
+    border: 1px solid #dfe4ff;
+    border-radius: 11px;
+    padding: 15px;
+    margin-top: 22px;
+    display: flex;
+    gap: 12px;
+    color: #4338ca;
+}
+
+.info-box i {
+    margin-top: 2px;
+}
+
+.info-box p {
+    font-size: 11px;
+    line-height: 1.7;
+}
+
+/* TOAST */
+
+.toast {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    background: #182230;
+    color: white;
+    border-radius: 10px;
+    padding: 14px 20px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-shadow: 0 10px 35px #0002;
+    z-index: 999;
+    transform: translateY(100px);
+    opacity: 0;
+    transition: .3s;
+    max-width: calc(100vw - 44px);
+}
+
+.toast.show {
+    transform: translateY(0);
+    opacity: 1;
+}
+
+.toast.error i {
+    color: #f87171;
+}
+
+.toast.success i {
+    color: #4ade80;
+}
+
+/* FOOTER */
+
+.footer {
+    text-align: center;
+    padding: 30px 15px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+/* RESPONSIVE */
+
+@media(max-width: 850px) {
+    .generator {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media(max-width: 550px) {
+    .header {
+        padding: 0 15px;
+        height: 65px;
+    }
+
+    .logo h2 {
+        font-size: 15px;
+    }
+
+    .status {
+        font-size: 10px;
+        padding: 7px 9px;
+    }
+
+    .container {
+        padding: 25px 13px;
+    }
+
+    .page-heading h1 {
+        font-size: 22px;
+    }
+
+    .stats {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .stat-card {
+        padding: 14px;
+    }
+
+    .panel-body {
+        padding: 16px;
+    }
+
+    .panel-heading {
+        padding: 17px;
+    }
+
+    .form-row {
+        gap: 10px;
+    }
+
+    .preview-area {
+        min-height: 260px;
+        padding: 15px;
+    }
+
+    .result-actions {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+/* PRINT */
+
+@media print {
+    body * {
+        visibility: hidden !important;
+    }
+
+    #printArea,
+    #printArea * {
+        visibility: visible !important;
+    }
+
+    #printArea {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        min-height: 100%;
+        display: flex !important;
+        justify-content: center;
+        align-items: center;
+        background: white;
+        padding: 30px;
+    }
+
+    #printArea canvas,
+    #printArea svg {
+        display: block !important;
+        max-width: 90vw;
+        max-height: 85vh;
+        height: auto;
+    }
+}
+</style>
 </head>
+
 <body>
 
+<div class="app">
 
-<!-- =========================
-     SIDEBAR
-========================= -->
-
-<div class="sidebar">
-
+<header class="header">
     <div class="logo">
-        ⚡ SYSTEM UI
+        <div class="logo-icon">
+            <i class="fa-solid fa-qrcode"></i>
+        </div>
+        <div>
+            <h2>QR & Barcode Studio</h2>
+            <p>Professional Generator</p>
+        </div>
     </div>
 
-    <ul class="menu">
+    <div class="header-right">
+        <span class="status">
+            <i class="fa-solid fa-circle-check"></i>
+            Ready to use
+        </span>
+        <button class="header-btn" onclick="resetAll()" title="Reset">
+            <i class="fa-solid fa-rotate"></i>
+        </button>
+    </div>
+</header>
 
-        <li>
-            <button onclick="toggleMenu('systemMenu')">
-                System Controls ▼
-            </button>
+<main class="container">
 
-            <div class="dropdown" id="systemMenu">
+    <div class="page-heading">
+        <h1>QR Code & Barcode Generator</h1>
+        <p>Create professional QR codes and barcodes instantly. Customize, preview, download and print.</p>
+    </div>
 
-                <a href="#">Brightness</a>
-                <a href="#">Volume</a>
-                <a href="#">Keyboard Light</a>
+    <!-- STATISTICS -->
+
+    <div class="stats">
+
+        <div class="stat-card">
+            <div class="stat-icon purple">
+                <i class="fa-solid fa-qrcode"></i>
+            </div>
+            <div>
+                <h3 id="qrCount">0</h3>
+                <p>QR Codes Generated</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon green">
+                <i class="fa-solid fa-barcode"></i>
+            </div>
+            <div>
+                <h3 id="barcodeCount">0</h3>
+                <p>Barcodes Generated</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon orange">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+            </div>
+            <div>
+                <h3 id="totalCount">0</h3>
+                <p>Total Generated</p>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="generator">
+
+        <!-- LEFT: SETTINGS -->
+
+        <section class="panel">
+
+            <div class="panel-heading">
+                <h3><i class="fa-solid fa-sliders"></i> Generator Settings</h3>
+                <p>Configure your QR code or barcode</p>
+            </div>
+
+            <div class="panel-body">
+
+                <div class="type-tabs">
+
+                    <button class="type-tab active" id="qrTab" onclick="switchType('qr')">
+                        <i class="fa-solid fa-qrcode"></i>
+                        QR Code
+                    </button>
+
+                    <button class="type-tab" id="barcodeTab" onclick="switchType('barcode')">
+                        <i class="fa-solid fa-barcode"></i>
+                        Barcode
+                    </button>
+
+                </div>
+
+                <!-- QR SETTINGS -->
+
+                <div id="qrSettings">
+
+                    <div class="field">
+                        <label>Content Type</label>
+                        <select class="select" id="qrType" onchange="changeQRType()">
+                            <option value="text">Plain Text</option>
+                            <option value="url">Website URL</option>
+                            <option value="email">Email Address</option>
+                            <option value="phone">Phone Number</option>
+                            <option value="sms">SMS Message</option>
+                            <option value="wifi">Wi-Fi Network</option>
+                            <option value="location">Location</option>
+                        </select>
+                    </div>
+
+                    <div id="qrDynamicFields">
+
+                        <div class="field">
+                            <label>Enter Your Content</label>
+                            <textarea class="textarea" id="qrText" placeholder="Enter text, website URL or other content...">https://example.com</textarea>
+                            <p class="input-hint">Your content will be encoded into the QR code.</p>
+                        </div>
+
+                    </div>
+
+                    <div class="form-row">
+
+                        <div class="field">
+                            <label>QR Size</label>
+                            <select class="select" id="qrSize">
+                                <option value="200">200 × 200</option>
+                                <option value="300" selected>300 × 300</option>
+                                <option value="400">400 × 400</option>
+                                <option value="500">500 × 500</option>
+                                <option value="800">800 × 800</option>
+                                <option value="1000">1000 × 1000</option>
+                            </select>
+                        </div>
+
+                        <div class="field">
+                            <label>Error Correction</label>
+                            <select class="select" id="qrCorrection">
+                                <option value="L">Low (7%)</option>
+                                <option value="M" selected>Medium (15%)</option>
+                                <option value="Q">Quartile (25%)</option>
+                                <option value="H">High (30%)</option>
+                            </select>
+                        </div>
+
+                    </div>
+
+                    <div class="form-row">
+
+                        <div class="field">
+                            <label>Foreground Color</label>
+                            <input type="color" class="color-input" id="qrForeground" value="#000000">
+                        </div>
+
+                        <div class="field">
+                            <label>Background Color</label>
+                            <input type="color" class="color-input" id="qrBackground" value="#ffffff">
+                        </div>
+
+                    </div>
+
+                    <div class="field">
+                        <label>Margin</label>
+                        <div class="range-wrap">
+                            <input type="range" id="qrMargin" min="0" max="10" value="4">
+                            <span class="range-value" id="qrMarginValue">4</span>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- BARCODE SETTINGS -->
+
+                <div id="barcodeSettings" style="display:none">
+
+                    <div class="field">
+                        <label>Barcode Format</label>
+                        <select class="select" id="barcodeFormat">
+                            <option value="CODE128">CODE128 - Universal</option>
+                            <option value="CODE39">CODE39</option>
+                            <option value="EAN13">EAN-13</option>
+                            <option value="EAN8">EAN-8</option>
+                            <option value="UPC">UPC-A</option>
+                            <option value="ITF14">ITF-14</option>
+                            <option value="MSI">MSI</option>
+                            <option value="pharmacode">Pharmacode</option>
+                        </select>
+                        <p class="input-hint">Select the barcode format you need.</p>
+                    </div>
+
+                    <div class="field">
+                        <label>Barcode Value</label>
+                        <input type="text" class="input" id="barcodeText" placeholder="Enter barcode number or text..." value="123456789012">
+                        <p class="input-hint" id="barcodeHint">CODE128 supports letters and numbers.</p>
+                    </div>
+
+                    <div class="form-row">
+
+                        <div class="field">
+                            <label>Barcode Width</label>
+                            <div class="range-wrap">
+                                <input type="range" id="barWidth" min="1" max="5" value="2">
+                                <span class="range-value" id="barWidthValue">2</span>
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <label>Barcode Height</label>
+                            <div class="range-wrap">
+                                <input type="range" id="barHeight" min="30" max="150" value="80">
+                                <span class="range-value" id="barHeightValue">80</span>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <div class="form-row">
+
+                        <div class="field">
+                            <label>Line Color</label>
+                            <input type="color" class="color-input" id="barForeground" value="#000000">
+                        </div>
+
+                        <div class="field">
+                            <label>Background Color</label>
+                            <input type="color" class="color-input" id="barBackground" value="#ffffff">
+                        </div>
+
+                    </div>
+
+                    <div class="field">
+                        <label>Display Value</label>
+                        <select class="select" id="barDisplay">
+                            <option value="true">Show number below barcode</option>
+                            <option value="false">Hide number</option>
+                        </select>
+                    </div>
+
+                </div>
+
+                <button class="generate-btn" onclick="generateCode()">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    Generate Code
+                </button>
 
             </div>
-        </li>
+        </section>
 
+        <!-- RIGHT: PREVIEW -->
 
-        <li>
-            <button onclick="toggleMenu('powerMenu')">
-                Power Options ▼
-            </button>
+        <section class="panel">
 
-            <div class="dropdown" id="powerMenu">
+            <div class="panel-heading">
+                <h3><i class="fa-solid fa-eye"></i> Live Preview</h3>
+                <p>Your generated code will appear here</p>
+            </div>
 
-                <a href="#">Shutdown</a>
-                <a href="#">Restart</a>
-                <a href="#">Sleep Mode</a>
+            <div class="panel-body">
+
+                <div class="preview-area" id="previewArea">
+
+                    <div class="preview-placeholder" id="placeholder">
+                        <i class="fa-solid fa-qrcode"></i>
+                        <h4>No Code Generated Yet</h4>
+                        <p>Enter your content and click<br>Generate Code to get started.</p>
+                    </div>
+
+                    <canvas id="qrCanvas"></canvas>
+
+                    <svg id="barcodeSvg"></svg>
+
+                </div>
+
+                <div class="result-info" id="resultInfo">
+                    <strong><i class="fa-solid fa-circle-check" style="color:#16a34a"></i> Generation Successful</strong>
+                    <p id="resultContent"></p>
+                </div>
+
+                <div class="result-actions">
+
+                    <button class="action-btn primary" id="downloadPng" onclick="downloadCode('png')" disabled>
+                        <i class="fa-solid fa-download"></i> PNG
+                    </button>
+
+                    <button class="action-btn" id="downloadJpg" onclick="downloadCode('jpg')" disabled>
+                        <i class="fa-solid fa-image"></i> JPG
+                    </button>
+
+                    <button class="action-btn" id="downloadSvg" onclick="downloadCode('svg')" disabled>
+                        <i class="fa-solid fa-file-code"></i> SVG
+                    </button>
+
+                    <button class="action-btn" id="printBtn" onclick="printCode()" disabled>
+                        <i class="fa-solid fa-print"></i> Print
+                    </button>
+
+                    <button class="action-btn" id="copyBtn" onclick="copyContent()" disabled>
+                        <i class="fa-solid fa-copy"></i> Copy Text
+                    </button>
+
+                    <button class="action-btn" onclick="resetAll()">
+                        <i class="fa-solid fa-rotate"></i> Reset
+                    </button>
+
+                </div>
+
+                <div class="info-box">
+                    <i class="fa-solid fa-circle-info"></i>
+                    <p>
+                        <strong>Tip:</strong> For printing, use a high-resolution PNG or SVG.
+                        SVG is recommended for barcode printing because it can scale without losing quality.
+                    </p>
+                </div>
 
             </div>
-        </li>
+        </section>
 
+    </div>
 
-        <li>
-            <button onclick="toggleMenu('monitorMenu')">
-                Monitor ▼
-            </button>
+</main>
 
-            <div class="dropdown" id="monitorMenu">
-
-                <a href="#">CPU Usage</a>
-                <a href="#">RAM Usage</a>
-                <a href="#">GPU Temp</a>
-
-            </div>
-        </li>
-
-    </ul>
+<footer class="footer">
+    QR & Barcode Studio &copy; <span id="year"></span> |
+    Professional Code Generator
+</footer>
 
 </div>
 
+<!-- PRINT CONTAINER -->
+<div id="printArea" style="display:none"></div>
 
-<!-- =========================
-     MAIN
-========================= -->
-
-<div class="main">
-
-    <div class="topbar">
-
-        <h1>ADVANCED DASHBOARD</h1>
-
-        <div class="profile"></div>
-
-    </div>
-
-
-    <div class="grid">
-
-        <!-- BRIGHTNESS -->
-
-        <div class="card">
-
-            <h2>Brightness</h2>
-
-            <div class="status" id="brightnessValue">
-                70%
-            </div>
-
-            <input
-                type="range"
-                min="0"
-                max="100"
-                value="70"
-                id="brightnessSlider"
-            >
-
-            <button class="action">
-                APPLY
-            </button>
-
-        </div>
-
-
-        <!-- VOLUME -->
-
-        <div class="card">
-
-            <h2>Volume</h2>
-
-            <div class="status" id="volumeValue">
-                55%
-            </div>
-
-            <input
-                type="range"
-                min="0"
-                max="100"
-                value="55"
-                id="volumeSlider"
-            >
-
-            <button class="action">
-                APPLY
-            </button>
-
-        </div>
-
-
-        <!-- KEYBOARD LIGHT -->
-
-        <div class="card">
-
-            <h2>Keyboard RGB</h2>
-
-            <div class="status">
-                ON
-            </div>
-
-            <button class="action">
-                TOGGLE RGB
-            </button>
-
-        </div>
-
-
-        <!-- POWER -->
-
-        <div class="card danger">
-
-            <h2>Power Control</h2>
-
-            <button class="action shutdown">
-                SHUTDOWN
-            </button>
-
-            <button class="action restart">
-                RESTART
-            </button>
-
-        </div>
-
-
-
-    </div>
-
+<!-- TOAST -->
+<div class="toast" id="toast">
+    <i class="fa-solid fa-circle-check"></i>
+    <span id="toastMessage">Success</span>
 </div>
-
-
 
 <script>
 
-    function toggleMenu(id){
+/* ==========================================
+   APPLICATION STATE
+========================================== */
 
-        const menu = document.getElementById(id)
+let currentType = "qr";
+let currentContent = "";
+let generated = false;
 
-        if(menu.style.display === "block"){
+let qrGenerated = false;
+let barcodeGenerated = false;
 
-            menu.style.display = "none"
+let qrTotal = 0;
+let barcodeTotal = 0;
 
-        }else{
+let toastTimer;
 
-            menu.style.display = "block"
+document.getElementById("year").textContent = new Date().getFullYear();
 
+
+/* ==========================================
+   TOAST NOTIFICATIONS
+========================================== */
+
+function showToast(message, type = "success") {
+
+    const toast = document.getElementById("toast");
+
+    toast.className = "toast " + type + " show";
+
+    toast.querySelector("i").className =
+        type === "error"
+        ? "fa-solid fa-circle-exclamation"
+        : "fa-solid fa-circle-check";
+
+    document.getElementById("toastMessage").textContent = message;
+
+    clearTimeout(toastTimer);
+
+    toastTimer = setTimeout(() => {
+        toast.classList.remove("show");
+    }, 3000);
+}
+
+
+/* ==========================================
+   UPDATE STATISTICS
+========================================== */
+
+function updateStats() {
+
+    document.getElementById("qrCount").textContent = qrTotal;
+    document.getElementById("barcodeCount").textContent = barcodeTotal;
+
+    document.getElementById("totalCount").textContent =
+        qrTotal + barcodeTotal;
+}
+
+
+/* ==========================================
+   SWITCH GENERATOR TYPE
+========================================== */
+
+function switchType(type) {
+
+    currentType = type;
+
+    document.getElementById("qrTab").classList.toggle(
+        "active", type === "qr"
+    );
+
+    document.getElementById("barcodeTab").classList.toggle(
+        "active", type === "barcode"
+    );
+
+    document.getElementById("qrSettings").style.display =
+        type === "qr" ? "block" : "none";
+
+    document.getElementById("barcodeSettings").style.display =
+        type === "barcode" ? "block" : "none";
+
+    clearPreview();
+
+    showToast(type === "qr" ? "QR Code mode selected" : "Barcode mode selected");
+}
+
+
+/* ==========================================
+   QR TYPE DYNAMIC FIELDS
+========================================== */
+
+function changeQRType() {
+
+    const type = document.getElementById("qrType").value;
+
+    const container = document.getElementById("qrDynamicFields");
+
+    let html = "";
+
+    if (type === "wifi") {
+
+        html = `
+            <div class="field">
+                <label>Wi-Fi Network Name (SSID)</label>
+                <input class="input" id="wifiSSID" placeholder="Enter Wi-Fi name">
+            </div>
+
+            <div class="field">
+                <label>Wi-Fi Password</label>
+                <input class="input" id="wifiPassword" placeholder="Enter password">
+            </div>
+
+            <div class="field">
+                <label>Security Type</label>
+                <select class="select" id="wifiSecurity">
+                    <option value="WPA">WPA/WPA2</option>
+                    <option value="WEP">WEP</option>
+                    <option value="nopass">No Password</option>
+                </select>
+            </div>
+
+            <label style="font-size:12px;display:flex;gap:8px;align-items:center">
+                <input type="checkbox" id="wifiHidden"> Hidden Network
+            </label>
+        `;
+
+    } else if (type === "email") {
+
+        html = `
+            <div class="field">
+                <label>Email Address</label>
+                <input class="input" id="emailAddress" type="email" placeholder="example@email.com">
+            </div>
+            <div class="field">
+                <label>Subject</label>
+                <input class="input" id="emailSubject" placeholder="Email subject">
+            </div>
+            <div class="field">
+                <label>Message</label>
+                <textarea class="textarea" id="emailMessage" placeholder="Write your message..."></textarea>
+            </div>
+        `;
+
+    } else if (type === "phone") {
+
+        html = `
+            <div class="field">
+                <label>Phone Number</label>
+                <input class="input" id="phoneNumber" type="tel" placeholder="+252 61 0000000">
+            </div>
+        `;
+
+    } else if (type === "sms") {
+
+        html = `
+            <div class="field">
+                <label>Phone Number</label>
+                <input class="input" id="smsPhone" type="tel" placeholder="+252 61 0000000">
+            </div>
+            <div class="field">
+                <label>SMS Message</label>
+                <textarea class="textarea" id="smsMessage" placeholder="Enter your message..."></textarea>
+            </div>
+        `;
+
+    } else if (type === "location") {
+
+        html = `
+            <div class="field">
+                <label>Latitude</label>
+                <input class="input" id="latitude" type="number" step="any" placeholder="2.0469">
+            </div>
+            <div class="field">
+                <label>Longitude</label>
+                <input class="input" id="longitude" type="number" step="any" placeholder="45.3182">
+            </div>
+        `;
+
+    } else {
+
+        html = `
+            <div class="field">
+                <label>${type === "url" ? "Website URL" : "Enter Your Content"}</label>
+                <textarea class="textarea" id="qrText"
+                    placeholder="${type === "url" ? "https://example.com" : "Enter your text..."}">${type === "url" ? "https://example.com" : ""}</textarea>
+                <p class="input-hint">Your content will be encoded into the QR code.</p>
+            </div>
+        `;
+    }
+
+    container.innerHTML = html;
+
+    clearPreview();
+}
+
+
+/* ==========================================
+   GET QR CONTENT
+========================================== */
+
+function getQRContent() {
+
+    const type = document.getElementById("qrType").value;
+
+    if (type === "wifi") {
+
+        const ssid = document.getElementById("wifiSSID").value.trim();
+        const password = document.getElementById("wifiPassword").value;
+
+        const security = document.getElementById("wifiSecurity").value;
+        const hidden = document.getElementById("wifiHidden").checked;
+
+        if (!ssid) throw new Error("Please enter Wi-Fi network name.");
+
+        function escapeWifi(value) {
+            return value.replace(/([\\;,:"])/g, "\\$1");
+        }
+
+        return `WIFI:T:${security};S:${escapeWifi(ssid)};P:${escapeWifi(password)};H:${hidden ? "true" : "false"};;`;
+
+    }
+
+    if (type === "email") {
+
+        const email = document.getElementById("emailAddress").value.trim();
+
+        const subject = document.getElementById("emailSubject").value;
+        const message = document.getElementById("emailMessage").value;
+
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            throw new Error("Please enter a valid email address.");
+        }
+
+        return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
+
+    }
+
+    if (type === "phone") {
+
+        const phone = document.getElementById("phoneNumber").value.trim();
+
+        if (!phone) throw new Error("Please enter phone number.");
+
+        return "tel:" + phone;
+
+    }
+
+    if (type === "sms") {
+
+        const phone = document.getElementById("smsPhone").value.trim();
+        const message = document.getElementById("smsMessage").value;
+
+        if (!phone) throw new Error("Please enter phone number.");
+
+        return `sms:${phone}?body=${encodeURIComponent(message)}`;
+
+    }
+
+    if (type === "location") {
+
+        const lat = document.getElementById("latitude").value.trim();
+        const lng = document.getElementById("longitude").value.trim();
+
+        if (lat === "" || lng === "") {
+            throw new Error("Please enter latitude and longitude.");
+        }
+
+        const latitude = Number(lat);
+        const longitude = Number(lng);
+
+        if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+            !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+            throw new Error("Please enter valid latitude and longitude.");
+        }
+
+        return `geo:${latitude},${longitude}`;
+
+    }
+
+    let content = document.getElementById("qrText").value.trim();
+
+    if (!content) throw new Error("Please enter content.");
+
+    if (type === "url") {
+
+        if (!/^https?:\/\//i.test(content)) {
+            content = "https://" + content;
+        }
+
+        try {
+            const url = new URL(content);
+
+            if (!["http:", "https:"].includes(url.protocol)) {
+                throw new Error();
+            }
+
+        } catch {
+            throw new Error("Please enter a valid website URL.");
         }
 
     }
 
+    return content;
+}
 
-    // BRIGHTNESS UI
 
-    const brightnessSlider =
-        document.getElementById('brightnessSlider')
+/* ==========================================
+   GENERATE QR CODE
+========================================== */
 
-    const brightnessValue =
-        document.getElementById('brightnessValue')
+async function generateQR() {
 
-    brightnessSlider.oninput = () => {
+    const content = getQRContent();
 
-        brightnessValue.innerText =
-            brightnessSlider.value + "%"
+    const canvas = document.getElementById("qrCanvas");
+
+    const size = Number(document.getElementById("qrSize").value);
+
+    const foreground = document.getElementById("qrForeground").value;
+
+    const background = document.getElementById("qrBackground").value;
+
+    const margin = Number(document.getElementById("qrMargin").value);
+
+    const correction = document.getElementById("qrCorrection").value;
+
+    await QRCode.toCanvas(canvas, content, {
+
+        width: size,
+
+        margin: margin,
+
+        errorCorrectionLevel: correction,
+
+        color: {
+            dark: foreground,
+            light: background
+        }
+
+    });
+
+    canvas.style.display = "block";
+
+    document.getElementById("barcodeSvg").style.display = "none";
+
+    document.getElementById("placeholder").style.display = "none";
+
+    currentContent = content;
+
+    generated = true;
+    qrGenerated = true;
+
+    barcodeGenerated = false;
+
+    qrTotal++;
+
+    updateStats();
+
+    updateResult(content);
+
+    enableActions();
+
+    showToast("QR Code generated successfully!");
+
+}
+
+
+/* ==========================================
+   BARCODE FORMAT HINTS
+========================================== */
+
+function updateBarcodeHint() {
+
+    const format = document.getElementById("barcodeFormat").value;
+
+    const hints = {
+
+        CODE128: "Supports letters, numbers and many special characters.",
+
+        CODE39: "Supports uppercase letters, numbers and selected symbols.",
+
+        EAN13: "Enter 12 or 13 numeric digits.",
+
+        EAN8: "Enter 7 or 8 numeric digits.",
+
+        UPC: "Enter 11 or 12 numeric digits.",
+
+        ITF14: "Enter 13 or 14 numeric digits.",
+
+        MSI: "Enter numeric digits only.",
+
+        pharmacode: "Enter a valid Pharmacode integer between 3 and 131070."
+
+    };
+
+    document.getElementById("barcodeHint").textContent =
+        hints[format] || "";
+
+}
+
+document.getElementById("barcodeFormat").addEventListener(
+    "change", updateBarcodeHint
+);
+
+
+/* ==========================================
+   GENERATE BARCODE
+========================================== */
+
+function generateBarcode() {
+
+    const value = document.getElementById("barcodeText").value.trim();
+
+    if (!value) {
+        throw new Error("Please enter barcode value.");
+    }
+
+    const format = document.getElementById("barcodeFormat").value;
+
+    const svg = document.getElementById("barcodeSvg");
+
+    const foreground = document.getElementById("barForeground").value;
+
+    const background = document.getElementById("barBackground").value;
+
+    const width = Number(document.getElementById("barWidth").value);
+
+    const height = Number(document.getElementById("barHeight").value);
+
+    const displayValue = document.getElementById("barDisplay").value === "true";
+
+    const numericFormats = ["EAN13", "EAN8", "UPC", "ITF14", "MSI", "pharmacode"];
+
+    if (numericFormats.includes(format) && !/^\d+$/.test(value)) {
+        throw new Error(format + " accepts numeric digits only.");
+    }
+
+    const limits = {
+        EAN13: [12, 13],
+        EAN8: [7, 8],
+        UPC: [11, 12],
+        ITF14: [13, 14]
+    };
+
+    if (limits[format]) {
+
+        const [min, max] = limits[format];
+
+        if (value.length < min || value.length > max) {
+            throw new Error(`${format} requires ${min === max ? min : min + " or " + max} digits.`);
+        }
 
     }
 
+    if (format === "CODE39" && !/^[0-9A-Z .$/+%-]+$/.test(value)) {
+        throw new Error("CODE39 supports uppercase letters, numbers and selected symbols only.");
+    }
 
-    // VOLUME UI
+    if (format === "pharmacode") {
 
-    const volumeSlider =
-        document.getElementById('volumeSlider')
+        const number = Number(value);
 
-    const volumeValue =
-        document.getElementById('volumeValue')
+        if (!Number.isInteger(number) || number < 3 || number > 131070) {
+            throw new Error("Pharmacode must be an integer from 3 to 131070.");
+        }
+    }
 
-    volumeSlider.oninput = () => {
+    if (format === "ITF14" && value.length === 13) {
+        throw new Error("ITF14 requires 14 digits. Enter the complete barcode.");
+    }
 
-        volumeValue.innerText =
-            volumeSlider.value + "%"
+    try {
+
+        JsBarcode(svg, value, {
+
+            format: format,
+
+            lineColor: foreground,
+
+            background: background,
+
+            width: width,
+
+            height: height,
+
+            displayValue: displayValue,
+
+            margin: 12,
+
+            fontSize: 17,
+
+            textMargin: 7,
+
+            valid: function(valid) {
+                if (!valid) throw new Error("Invalid barcode data.");
+            }
+
+        });
+
+    } catch (error) {
+
+        svg.innerHTML = "";
+
+        throw new Error(error.message || "Unable to generate this barcode.");
 
     }
 
+    svg.style.display = "block";
 
+    document.getElementById("qrCanvas").style.display = "none";
+
+    document.getElementById("placeholder").style.display = "none";
+
+    currentContent = value;
+
+    generated = true;
+
+    barcodeGenerated = true;
+
+    qrGenerated = false;
+
+    barcodeTotal++;
+
+    updateStats();
+
+    updateResult(value);
+
+    enableActions();
+
+    showToast("Barcode generated successfully!");
+
+}
+
+
+/* ==========================================
+   MAIN GENERATOR
+========================================== */
+
+async function generateCode() {
+
+    try {
+
+        if (typeof QRCode === "undefined" ||
+            typeof JsBarcode === "undefined") {
+
+            throw new Error("Generator libraries not loaded. Check your internet connection.");
+
+        }
+
+        if (currentType === "qr") {
+
+            await generateQR();
+
+        } else {
+
+            generateBarcode();
+
+        }
+
+    } catch (error) {
+
+        showToast(error.message || "Generation failed.", "error");
+
+    }
+
+}
+
+
+/* ==========================================
+   RESULT INFORMATION
+========================================== */
+
+function updateResult(content) {
+
+    document.getElementById("resultInfo").style.display = "block";
+
+    document.getElementById("resultContent").textContent =
+        content.length > 250
+        ? content.substring(0, 250) + "..."
+        : content;
+
+}
+
+
+/* ==========================================
+   ENABLE ACTIONS
+========================================== */
+
+function enableActions() {
+
+    const buttons = [
+        "downloadPng",
+        "downloadJpg",
+        "downloadSvg",
+        "printBtn",
+        "copyBtn"
+    ];
+
+    buttons.forEach(id => {
+
+        document.getElementById(id).disabled = !generated;
+
+    });
+
+    // SVG is available for both generated formats.
+    document.getElementById("downloadSvg").disabled = !generated;
+
+}
+
+
+/* ==========================================
+   CLEAR PREVIEW
+========================================== */
+
+function clearPreview() {
+
+    generated = false;
+
+    qrGenerated = false;
+
+    barcodeGenerated = false;
+
+    document.getElementById("qrCanvas").style.display = "none";
+
+    document.getElementById("barcodeSvg").style.display = "none";
+
+    document.getElementById("placeholder").style.display = "block";
+
+    document.getElementById("resultInfo").style.display = "none";
+
+    document.getElementById("qrCanvas").getContext("2d").clearRect(
+        0, 0,
+        document.getElementById("qrCanvas").width,
+        document.getElementById("qrCanvas").height
+    );
+
+    document.getElementById("barcodeSvg").innerHTML = "";
+
+    enableActions();
+
+}
+
+
+/* ==========================================
+   DOWNLOAD FILES
+========================================== */
+
+function downloadBlob(blob, filename) {
+
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+
+    link.href = url;
+
+    link.download = filename;
+
+    document.body.appendChild(link);
+
+    link.click();
+
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+}
+
+
+function getBarcodeSvgBlob() {
+
+    const svg = document.getElementById("barcodeSvg");
+
+    const clone = svg.cloneNode(true);
+
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+
+    clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+
+    const source = new XMLSerializer().serializeToString(clone);
+
+    return new Blob(
+        [source],
+        {type: "image/svg+xml;charset=utf-8"}
+    );
+
+}
+
+
+async function downloadCode(format) {
+
+    if (!generated) return;
+
+    try {
+
+        const filename =
+            (qrGenerated ? "qr-code" : "barcode") +
+            "-" + Date.now();
+
+        if (format === "svg") {
+
+            if (qrGenerated) {
+
+                const size = Number(document.getElementById("qrSize").value);
+
+                const margin = Number(document.getElementById("qrMargin").value);
+
+                const correction = document.getElementById("qrCorrection").value;
+
+                const foreground = document.getElementById("qrForeground").value;
+
+                const background = document.getElementById("qrBackground").value;
+
+                const svgString = await QRCode.toString(currentContent, {
+
+                    type: "svg",
+
+                    width: size,
+
+                    margin: margin,
+
+                    errorCorrectionLevel: correction,
+
+                    color: {
+                        dark: foreground,
+                        light: background
+                    }
+
+                });
+
+                const blob = new Blob(
+                    [svgString],
+                    {type: "image/svg+xml;charset=utf-8"}
+                );
+
+                downloadBlob(blob, filename + ".svg");
+
+            } else {
+
+                downloadBlob(getBarcodeSvgBlob(), filename + ".svg");
+
+            }
+
+            showToast("SVG downloaded successfully!");
+
+            return;
+
+        }
+
+        if (qrGenerated) {
+
+            const canvas = document.getElementById("qrCanvas");
+
+            const mime = format === "jpg" ? "image/jpeg" : "image/png";
+
+            const data = canvas.toDataURL(mime, 0.95);
+
+            const link = document.createElement("a");
+
+            link.href = data;
+
+            link.download = filename + "." + format;
+
+            link.click();
+
+        } else {
+
+            const svgBlob = getBarcodeSvgBlob();
+
+            const svgUrl = URL.createObjectURL(svgBlob);
+
+            const image = new Image();
+
+            image.onload = function() {
+
+                const canvas = document.createElement("canvas");
+
+                const scale = 3;
+
+                canvas.width = image.width * scale;
+
+                canvas.height = image.height * scale;
+
+                const ctx = canvas.getContext("2d");
+
+                ctx.fillStyle = document.getElementById("barBackground").value;
+
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.drawImage(
+                    image,
+                    0,
+                    0,
+                    canvas.width,
+                    canvas.height
+                );
+
+                const mime = format === "jpg" ? "image/jpeg" : "image/png";
+
+                canvas.toBlob(blob => {
+
+                    if (!blob) {
+
+                        showToast("Unable to export image.", "error");
+
+                        URL.revokeObjectURL(svgUrl);
+
+                        return;
+
+                    }
+
+                    downloadBlob(blob, filename + "." + format);
+
+                    URL.revokeObjectURL(svgUrl);
+
+                    showToast(format.toUpperCase() + " downloaded successfully!");
+
+                }, mime, 0.95);
+
+            };
+
+            image.onerror = function() {
+
+                URL.revokeObjectURL(svgUrl);
+
+                showToast("Unable to convert barcode image.", "error");
+
+            };
+
+            image.src = svgUrl;
+
+            return;
+
+        }
+
+        showToast(format.toUpperCase() + " downloaded successfully!");
+
+    } catch (error) {
+
+        showToast("Download failed: " + error.message, "error");
+
+    }
+
+}
+
+
+/* ==========================================
+   COPY CONTENT
+========================================== */
+
+async function copyContent() {
+
+    if (!generated) return;
+
+    try {
+
+        await navigator.clipboard.writeText(currentContent);
+
+        showToast("Content copied to clipboard!");
+
+    } catch {
+
+        const textarea = document.createElement("textarea");
+
+        textarea.value = currentContent;
+
+        document.body.appendChild(textarea);
+
+        textarea.select();
+
+        const success = document.execCommand("copy");
+
+        textarea.remove();
+
+        showToast(
+            success ? "Content copied!" : "Copy failed.",
+            success ? "success" : "error"
+        );
+
+    }
+
+}
+
+
+/* ==========================================
+   PRINT CODE
+========================================== */
+
+function printCode() {
+
+    if (!generated) return;
+
+    const printArea = document.getElementById("printArea");
+
+    printArea.innerHTML = "";
+
+    if (qrGenerated) {
+
+        const canvas = document.getElementById("qrCanvas");
+
+        const clone = document.createElement("canvas");
+
+        clone.width = canvas.width;
+
+        clone.height = canvas.height;
+
+        clone.getContext("2d").drawImage(canvas, 0, 0);
+
+        printArea.appendChild(clone);
+
+    } else {
+
+        const clone = document.getElementById("barcodeSvg").cloneNode(true);
+
+        clone.style.display = "block";
+
+        printArea.appendChild(clone);
+
+    }
+
+    window.print();
+
+}
+
+
+/* ==========================================
+   RESET ALL
+========================================== */
+
+function resetAll() {
+
+    document.getElementById("qrType").value = "text";
+
+    document.getElementById("qrSize").value = "300";
+
+    document.getElementById("qrCorrection").value = "M";
+
+    document.getElementById("qrForeground").value = "#000000";
+
+    document.getElementById("qrBackground").value = "#ffffff";
+
+    document.getElementById("qrMargin").value = "4";
+
+    document.getElementById("qrMarginValue").textContent = "4";
+
+    document.getElementById("barcodeText").value = "123456789012";
+
+    document.getElementById("barcodeFormat").value = "CODE128";
+
+    document.getElementById("barWidth").value = "2";
+
+    document.getElementById("barHeight").value = "80";
+
+    document.getElementById("barWidthValue").textContent = "2";
+
+    document.getElementById("barHeightValue").textContent = "80";
+
+    document.getElementById("barForeground").value = "#000000";
+
+    document.getElementById("barBackground").value = "#ffffff";
+
+    document.getElementById("barDisplay").value = "true";
+
+    document.getElementById("qrDynamicFields").innerHTML = `
+        <div class="field">
+            <label>Enter Your Content</label>
+            <textarea class="textarea" id="qrText" placeholder="Enter text, website URL or other content...">https://example.com</textarea>
+        </div>
+    `;
+
+    switchType("qr");
+
+    currentContent = "";
+
+    clearPreview();
+
+    updateBarcodeHint();
+
+    showToast("Generator reset successfully!");
+
+}
+
+
+/* ==========================================
+   RANGE CONTROLS
+========================================== */
+
+function bindRange(inputId, outputId) {
+
+    const input = document.getElementById(inputId);
+
+    const output = document.getElementById(outputId);
+
+    input.addEventListener("input", () => {
+
+        output.textContent = input.value;
+
+    });
+
+}
+
+bindRange("qrMargin", "qrMarginValue");
+
+bindRange("barWidth", "barWidthValue");
+
+bindRange("barHeight", "barHeightValue");
+
+
+/* ==========================================
+   INITIALIZATION
+========================================== */
+
+updateStats();
+
+updateBarcodeHint();
 
 </script>
 
