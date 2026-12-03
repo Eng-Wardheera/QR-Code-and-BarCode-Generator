@@ -4,16 +4,455 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>QR & Barcode Generator</title>
+<meta name="theme-color" content="#4f46e5">
+<title>QR & Barcode Studio</title>
 
-<!-- QR Code Library -->
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+<!-- LOCAL LIBRARY LOADER WITH CDN FALLBACK -->
+<!-- QR CODE + BARCODE LOADER | ONLINE + OFFLINE -->
+<script>
+(function () {
+    "use strict";
 
-<!-- Barcode Library -->
-<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+    window.GENERATOR_LIBRARIES = {
+        qrcode: false,
+        barcode: false
+    };
 
-<!-- Icons -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    let librariesPromise = null;
+
+    const LIBRARY_URLS = {
+        qrcode: [
+            "/static/vendor/qrcodejs.min.js",
+            "https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js",
+            "https://unpkg.com/qrcodejs@1.0.0/qrcode.min.js"
+        ],
+
+        barcode: [
+            "/static/vendor/JsBarcode.all.min.js",
+            "https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js",
+            "https://unpkg.com/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"
+        ]
+    };
+
+    /* ==========================================
+       SCRIPT LOADER
+    ========================================== */
+
+    function loadScript(url, timeout = 15000) {
+        return new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            let completed = false;
+
+            const timer = setTimeout(() => {
+                if (completed) return;
+
+                completed = true;
+                script.remove();
+
+                reject(new Error("Loading timeout: " + url));
+            }, timeout);
+
+            script.src = url;
+            script.async = true;
+
+            script.onload = () => {
+                if (completed) return;
+
+                completed = true;
+                clearTimeout(timer);
+                resolve(url);
+            };
+
+            script.onerror = () => {
+                if (completed) return;
+
+                completed = true;
+                clearTimeout(timer);
+                script.remove();
+
+                reject(new Error("Could not load: " + url));
+            };
+
+            document.head.appendChild(script);
+        });
+    }
+
+    /* ==========================================
+       QR CODE COMPATIBILITY ADAPTER
+       Supports qrcodejs and modern QRCode API
+    ========================================== */
+
+    function modernQRCodeReady() {
+        return !!(
+            window.QRCode &&
+            typeof window.QRCode.toCanvas === "function" &&
+            typeof window.QRCode.toString === "function"
+        );
+    }
+
+    function installQRCodeAdapter() {
+        if (modernQRCodeReady()) {
+            return true;
+        }
+
+        const OriginalQRCode = window.QRCode;
+
+        if (typeof OriginalQRCode !== "function") {
+            return false;
+        }
+
+        const levels = OriginalQRCode.CorrectLevel || {
+            L: 1,
+            M: 0,
+            Q: 3,
+            H: 2
+        };
+
+        function getCorrectionLevel(options) {
+            const level =
+                options.errorCorrectionLevel ||
+                options.correctLevel ||
+                "M";
+
+            const map = {
+                L: levels.L,
+                M: levels.M,
+                Q: levels.Q,
+                H: levels.H
+            };
+
+            return map[String(level).toUpperCase()] ?? levels.M;
+        }
+
+        function getColors(options) {
+            return {
+                dark:
+                    options.color?.dark ||
+                    options.colorDark ||
+                    "#000000",
+
+                light:
+                    options.color?.light ||
+                    options.colorLight ||
+                    "#ffffff"
+            };
+        }
+
+        function createQR(text, options) {
+            const container = document.createElement("div");
+
+            container.style.position = "absolute";
+            container.style.left = "-10000px";
+            container.style.top = "-10000px";
+
+            document.body.appendChild(container);
+
+            try {
+                const colors = getColors(options);
+
+                const qr = new OriginalQRCode(container, {
+                    text: String(text ?? ""),
+                    width: 256,
+                    height: 256,
+                    colorDark: colors.dark,
+                    colorLight: colors.light,
+                    correctLevel: getCorrectionLevel(options)
+                });
+
+                if (!qr._oQRCode) {
+                    throw new Error(
+                        "QR generation failed: QR matrix unavailable."
+                    );
+                }
+
+                return {
+                    qr,
+                    container,
+                    colors
+                };
+
+            } catch (error) {
+                container.remove();
+                throw error;
+            }
+        }
+
+        function drawQR(canvas, qr, options, colors) {
+            const matrix = qr._oQRCode;
+            const count = matrix.getModuleCount();
+
+            const size = Number(options.width || options.size || 256);
+            const margin = Math.max(0, Number(options.margin ?? 4));
+
+            const total = count + margin * 2;
+
+            canvas.width = size;
+            canvas.height = size;
+
+            const ctx = canvas.getContext("2d");
+
+            if (!ctx) {
+                throw new Error("Canvas is not supported by this browser.");
+            }
+
+            ctx.fillStyle = colors.light;
+            ctx.fillRect(0, 0, size, size);
+
+            const moduleSize = size / total;
+
+            ctx.fillStyle = colors.dark;
+
+            for (let row = 0; row < count; row++) {
+                for (let col = 0; col < count; col++) {
+                    if (matrix.isDark(row, col)) {
+                        const x = (col + margin) * moduleSize;
+                        const y = (row + margin) * moduleSize;
+
+                        ctx.fillRect(
+                            Math.floor(x),
+                            Math.floor(y),
+                            Math.ceil(moduleSize),
+                            Math.ceil(moduleSize)
+                        );
+                    }
+                }
+            }
+
+            return canvas;
+        }
+
+        function createSVG(qr, options, colors) {
+            const matrix = qr._oQRCode;
+            const count = matrix.getModuleCount();
+
+            const margin = Math.max(0, Number(options.margin ?? 4));
+            const total = count + margin * 2;
+
+            let paths = "";
+
+            for (let row = 0; row < count; row++) {
+                for (let col = 0; col < count; col++) {
+                    if (matrix.isDark(row, col)) {
+                        paths +=
+                            `M${col + margin},${row + margin}h1v1h-1z`;
+                    }
+                }
+            }
+
+            return `
+                <svg xmlns="http://www.w3.org/2000/svg"
+                     viewBox="0 0 ${total} ${total}"
+                     width="${Number(options.width || 256)}"
+                     height="${Number(options.width || 256)}">
+                    <rect width="100%" height="100%"
+                          fill="${colors.light}"/>
+                    <path d="${paths}"
+                          fill="${colors.dark}"/>
+                </svg>
+            `.trim();
+        }
+
+        /* Modern API compatibility */
+
+        const Adapter = {
+            CorrectLevel: levels,
+
+            __compatibilityAdapter: true,
+
+            toCanvas: function (canvasOrText, textOrOptions, maybeOptions) {
+                let canvas;
+                let text;
+                let options;
+
+                if (
+                    canvasOrText instanceof HTMLCanvasElement
+                ) {
+                    canvas = canvasOrText;
+                    text = textOrOptions;
+                    options = maybeOptions || {};
+                } else {
+                    text = canvasOrText;
+                    options = textOrOptions || {};
+                    canvas = document.createElement("canvas");
+                }
+
+                try {
+                    const result = createQR(text, options);
+
+                    drawQR(
+                        canvas,
+                        result.qr,
+                        options,
+                        result.colors
+                    );
+
+                    result.container.remove();
+
+                    if (typeof options.callback === "function") {
+                        options.callback(null, canvas);
+                    }
+
+                    return Promise.resolve(canvas);
+
+                } catch (error) {
+                    if (typeof options.callback === "function") {
+                        options.callback(error);
+                    }
+
+                    return Promise.reject(error);
+                }
+            },
+
+            toString: function (text, options = {}) {
+                try {
+                    const result = createQR(text, options);
+
+                    const svg = createSVG(
+                        result.qr,
+                        options,
+                        result.colors
+                    );
+
+                    result.container.remove();
+
+                    if (typeof options.callback === "function") {
+                        options.callback(null, svg);
+                    }
+
+                    return Promise.resolve(svg);
+
+                } catch (error) {
+                    if (typeof options.callback === "function") {
+                        options.callback(error);
+                    }
+
+                    return Promise.reject(error);
+                }
+            }
+        };
+
+        window.QRCode = Adapter;
+
+        console.log("QRCode compatibility adapter installed.");
+
+        return modernQRCodeReady();
+    }
+
+    /* ==========================================
+       LIBRARY CHECK
+    ========================================== */
+
+    function libraryIsReady(name) {
+        if (name === "qrcode") {
+            return modernQRCodeReady();
+        }
+
+        if (name === "barcode") {
+            return typeof window.JsBarcode === "function";
+        }
+
+        return false;
+    }
+
+    /* ==========================================
+       LOAD WITH FALLBACK
+    ========================================== */
+
+    async function loadWithFallback(name) {
+        if (libraryIsReady(name)) {
+            window.GENERATOR_LIBRARIES[name] = true;
+            return true;
+        }
+
+        const errors = [];
+
+        for (const url of LIBRARY_URLS[name]) {
+            try {
+                console.log("Loading " + name + ":", url);
+
+                await loadScript(url);
+
+                if (name === "qrcode") {
+                    installQRCodeAdapter();
+                }
+
+                if (libraryIsReady(name)) {
+                    window.GENERATOR_LIBRARIES[name] = true;
+
+                    console.log(name + " READY:", url);
+
+                    return true;
+                }
+
+                errors.push(
+                    url + " loaded, but the expected API is unavailable."
+                );
+
+            } catch (error) {
+                errors.push(error.message);
+
+                console.warn(
+                    name + " loading failed:",
+                    error.message
+                );
+            }
+        }
+
+        window.GENERATOR_LIBRARIES[name] = false;
+
+        throw new Error(
+            name.toUpperCase() +
+            " library unavailable.\n\n" +
+            errors.join("\n")
+        );
+    }
+
+    /* ==========================================
+       PUBLIC INITIALIZER
+    ========================================== */
+
+    window.ensureLibraries = function () {
+        if (
+            libraryIsReady("qrcode") &&
+            libraryIsReady("barcode")
+        ) {
+            window.GENERATOR_LIBRARIES.qrcode = true;
+            window.GENERATOR_LIBRARIES.barcode = true;
+
+            return Promise.resolve(true);
+        }
+
+        if (librariesPromise) {
+            return librariesPromise;
+        }
+
+        librariesPromise = Promise.all([
+            loadWithFallback("qrcode"),
+            loadWithFallback("barcode")
+        ])
+        .then(() => {
+            console.log("All generator libraries are ready.");
+
+            return true;
+        })
+        .catch(error => {
+            librariesPromise = null;
+
+            console.error("Library initialization error:", error);
+
+            throw error;
+        });
+
+        return librariesPromise;
+    };
+
+})();
+</script>
+
+
+<!-- FONT AWESOME -->
+<link rel="stylesheet"
+href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
 
 <style>
 :root {
@@ -51,6 +490,11 @@ button {
     cursor: pointer;
 }
 
+button:disabled {
+    cursor: not-allowed;
+    opacity: .5;
+}
+
 .app {
     min-height: 100vh;
 }
@@ -58,16 +502,17 @@ button {
 /* HEADER */
 
 .header {
-    height: 75px;
+    min-height: 75px;
     background: var(--white);
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 5%;
+    padding: 12px 5%;
     position: sticky;
     top: 0;
     z-index: 100;
+    gap: 15px;
 }
 
 .logo {
@@ -237,7 +682,7 @@ button {
     padding: 22px;
 }
 
-/* TYPE TABS */
+/* TABS */
 
 .type-tabs {
     display: grid;
@@ -250,7 +695,7 @@ button {
     border: 1px solid var(--border);
     padding: 14px;
     border-radius: 12px;
-    background: #fff;
+    background: white;
     color: var(--muted);
     font-weight: 700;
     display: flex;
@@ -288,9 +733,7 @@ button {
     font-weight: 400;
 }
 
-.input,
-.select,
-.textarea {
+.input, .select, .textarea {
     width: 100%;
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -302,9 +745,7 @@ button {
     font-size: 13px;
 }
 
-.input:focus,
-.select:focus,
-.textarea:focus {
+.input:focus, .select:focus, .textarea:focus {
     border-color: var(--primary);
     box-shadow: 0 0 0 3px rgba(79,70,229,.09);
 }
@@ -319,6 +760,7 @@ button {
     color: var(--muted);
     font-size: 11px;
     margin-top: 7px;
+    line-height: 1.5;
 }
 
 .form-row {
@@ -373,6 +815,10 @@ button {
     transform: translateY(-1px);
 }
 
+.generate-btn:disabled {
+    transform: none;
+}
+
 .generate-btn i {
     margin-right: 8px;
 }
@@ -388,7 +834,7 @@ button {
     justify-content: center;
     align-items: center;
     padding: 25px;
-    overflow: hidden;
+    overflow: auto;
 }
 
 .preview-placeholder {
@@ -417,7 +863,6 @@ button {
     display: none;
     max-width: 100%;
     height: auto;
-    background: white;
 }
 
 #barcodeSvg {
@@ -465,7 +910,7 @@ button {
     transition: .2s;
 }
 
-.action-btn:hover {
+.action-btn:hover:not(:disabled) {
     background: #f1f2ff;
     border-color: var(--primary);
     color: var(--primary);
@@ -479,10 +924,9 @@ button {
 
 .action-btn:disabled {
     opacity: .4;
-    cursor: not-allowed;
 }
 
-/* EXTRA INFO */
+/* INFO */
 
 .info-box {
     background: #eef2ff;
@@ -548,6 +992,44 @@ button {
     font-size: 11px;
 }
 
+/* PRINT */
+
+@media print {
+    @page {
+        margin: 15mm;
+    }
+
+    body * {
+        visibility: hidden !important;
+    }
+
+    #printArea,
+    #printArea * {
+        visibility: visible !important;
+    }
+
+    #printArea {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        min-height: 100%;
+        display: flex !important;
+        justify-content: center;
+        align-items: center;
+        background: white;
+        padding: 30px;
+    }
+
+    #printArea canvas,
+    #printArea svg {
+        display: block !important;
+        max-width: 90vw;
+        max-height: 85vh;
+        height: auto;
+    }
+}
+
 /* RESPONSIVE */
 
 @media(max-width: 850px) {
@@ -559,11 +1041,15 @@ button {
 @media(max-width: 550px) {
     .header {
         padding: 0 15px;
-        height: 65px;
+        min-height: 65px;
     }
 
     .logo h2 {
         font-size: 15px;
+    }
+
+    .logo p {
+        font-size: 10px;
     }
 
     .status {
@@ -609,40 +1095,6 @@ button {
         grid-template-columns: 1fr 1fr;
     }
 }
-
-/* PRINT */
-
-@media print {
-    body * {
-        visibility: hidden !important;
-    }
-
-    #printArea,
-    #printArea * {
-        visibility: visible !important;
-    }
-
-    #printArea {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        min-height: 100%;
-        display: flex !important;
-        justify-content: center;
-        align-items: center;
-        background: white;
-        padding: 30px;
-    }
-
-    #printArea canvas,
-    #printArea svg {
-        display: block !important;
-        max-width: 90vw;
-        max-height: 85vh;
-        height: auto;
-    }
-}
 </style>
 </head>
 
@@ -662,10 +1114,11 @@ button {
     </div>
 
     <div class="header-right">
-        <span class="status">
-            <i class="fa-solid fa-circle-check"></i>
-            Ready to use
+        <span class="status" id="libraryStatus">
+            <i class="fa-solid fa-spinner fa-spin"></i>
+            Loading Libraries
         </span>
+
         <button class="header-btn" onclick="resetAll()" title="Reset">
             <i class="fa-solid fa-rotate"></i>
         </button>
@@ -717,7 +1170,7 @@ button {
 
     <div class="generator">
 
-        <!-- LEFT: SETTINGS -->
+        <!-- LEFT SETTINGS -->
 
         <section class="panel">
 
@@ -730,12 +1183,14 @@ button {
 
                 <div class="type-tabs">
 
-                    <button class="type-tab active" id="qrTab" onclick="switchType('qr')">
+                    <button class="type-tab active" id="qrTab"
+                    onclick="switchType('qr')">
                         <i class="fa-solid fa-qrcode"></i>
                         QR Code
                     </button>
 
-                    <button class="type-tab" id="barcodeTab" onclick="switchType('barcode')">
+                    <button class="type-tab" id="barcodeTab"
+                    onclick="switchType('barcode')">
                         <i class="fa-solid fa-barcode"></i>
                         Barcode
                     </button>
@@ -748,7 +1203,8 @@ button {
 
                     <div class="field">
                         <label>Content Type</label>
-                        <select class="select" id="qrType" onchange="changeQRType()">
+                        <select class="select" id="qrType"
+                        onchange="changeQRType()">
                             <option value="text">Plain Text</option>
                             <option value="url">Website URL</option>
                             <option value="email">Email Address</option>
@@ -763,8 +1219,11 @@ button {
 
                         <div class="field">
                             <label>Enter Your Content</label>
-                            <textarea class="textarea" id="qrText" placeholder="Enter text, website URL or other content...">https://example.com</textarea>
-                            <p class="input-hint">Your content will be encoded into the QR code.</p>
+                            <textarea class="textarea" id="qrText"
+                            placeholder="Enter text or content...">https://example.com</textarea>
+                            <p class="input-hint">
+                                Your content will be encoded into the QR code.
+                            </p>
                         </div>
 
                     </div>
@@ -799,12 +1258,14 @@ button {
 
                         <div class="field">
                             <label>Foreground Color</label>
-                            <input type="color" class="color-input" id="qrForeground" value="#000000">
+                            <input type="color" class="color-input"
+                            id="qrForeground" value="#000000">
                         </div>
 
                         <div class="field">
                             <label>Background Color</label>
-                            <input type="color" class="color-input" id="qrBackground" value="#ffffff">
+                            <input type="color" class="color-input"
+                            id="qrBackground" value="#ffffff">
                         </div>
 
                     </div>
@@ -812,8 +1273,10 @@ button {
                     <div class="field">
                         <label>Margin</label>
                         <div class="range-wrap">
-                            <input type="range" id="qrMargin" min="0" max="10" value="4">
-                            <span class="range-value" id="qrMarginValue">4</span>
+                            <input type="range" id="qrMargin"
+                            min="0" max="10" value="4">
+                            <span class="range-value"
+                            id="qrMarginValue">4</span>
                         </div>
                     </div>
 
@@ -835,13 +1298,17 @@ button {
                             <option value="MSI">MSI</option>
                             <option value="pharmacode">Pharmacode</option>
                         </select>
-                        <p class="input-hint">Select the barcode format you need.</p>
+                        <p class="input-hint" id="barcodeHint">
+                            CODE128 supports letters and numbers.
+                        </p>
                     </div>
 
                     <div class="field">
                         <label>Barcode Value</label>
-                        <input type="text" class="input" id="barcodeText" placeholder="Enter barcode number or text..." value="123456789012">
-                        <p class="input-hint" id="barcodeHint">CODE128 supports letters and numbers.</p>
+                        <input type="text" class="input"
+                        id="barcodeText"
+                        placeholder="Enter barcode number or text..."
+                        value="123456789012">
                     </div>
 
                     <div class="form-row">
@@ -849,16 +1316,20 @@ button {
                         <div class="field">
                             <label>Barcode Width</label>
                             <div class="range-wrap">
-                                <input type="range" id="barWidth" min="1" max="5" value="2">
-                                <span class="range-value" id="barWidthValue">2</span>
+                                <input type="range" id="barWidth"
+                                min="1" max="5" value="2">
+                                <span class="range-value"
+                                id="barWidthValue">2</span>
                             </div>
                         </div>
 
                         <div class="field">
                             <label>Barcode Height</label>
                             <div class="range-wrap">
-                                <input type="range" id="barHeight" min="30" max="150" value="80">
-                                <span class="range-value" id="barHeightValue">80</span>
+                                <input type="range" id="barHeight"
+                                min="30" max="150" value="80">
+                                <span class="range-value"
+                                id="barHeightValue">80</span>
                             </div>
                         </div>
 
@@ -868,12 +1339,14 @@ button {
 
                         <div class="field">
                             <label>Line Color</label>
-                            <input type="color" class="color-input" id="barForeground" value="#000000">
+                            <input type="color" class="color-input"
+                            id="barForeground" value="#000000">
                         </div>
 
                         <div class="field">
                             <label>Background Color</label>
-                            <input type="color" class="color-input" id="barBackground" value="#ffffff">
+                            <input type="color" class="color-input"
+                            id="barBackground" value="#ffffff">
                         </div>
 
                     </div>
@@ -896,7 +1369,7 @@ button {
             </div>
         </section>
 
-        <!-- RIGHT: PREVIEW -->
+        <!-- RIGHT PREVIEW -->
 
         <section class="panel">
 
@@ -912,7 +1385,8 @@ button {
                     <div class="preview-placeholder" id="placeholder">
                         <i class="fa-solid fa-qrcode"></i>
                         <h4>No Code Generated Yet</h4>
-                        <p>Enter your content and click<br>Generate Code to get started.</p>
+                        <p>Enter your content and click<br>
+                        Generate Code to get started.</p>
                     </div>
 
                     <canvas id="qrCanvas"></canvas>
@@ -922,33 +1396,48 @@ button {
                 </div>
 
                 <div class="result-info" id="resultInfo">
-                    <strong><i class="fa-solid fa-circle-check" style="color:#16a34a"></i> Generation Successful</strong>
+                    <strong>
+                        <i class="fa-solid fa-circle-check"
+                        style="color:#16a34a"></i>
+                        Generation Successful
+                    </strong>
                     <p id="resultContent"></p>
                 </div>
 
                 <div class="result-actions">
 
-                    <button class="action-btn primary" id="downloadPng" onclick="downloadCode('png')" disabled>
+                    <button class="action-btn primary"
+                    id="downloadPng"
+                    onclick="downloadCode('png')" disabled>
                         <i class="fa-solid fa-download"></i> PNG
                     </button>
 
-                    <button class="action-btn" id="downloadJpg" onclick="downloadCode('jpg')" disabled>
+                    <button class="action-btn"
+                    id="downloadJpg"
+                    onclick="downloadCode('jpg')" disabled>
                         <i class="fa-solid fa-image"></i> JPG
                     </button>
 
-                    <button class="action-btn" id="downloadSvg" onclick="downloadCode('svg')" disabled>
+                    <button class="action-btn"
+                    id="downloadSvg"
+                    onclick="downloadCode('svg')" disabled>
                         <i class="fa-solid fa-file-code"></i> SVG
                     </button>
 
-                    <button class="action-btn" id="printBtn" onclick="printCode()" disabled>
+                    <button class="action-btn"
+                    id="printBtn"
+                    onclick="printCode()" disabled>
                         <i class="fa-solid fa-print"></i> Print
                     </button>
 
-                    <button class="action-btn" id="copyBtn" onclick="copyContent()" disabled>
+                    <button class="action-btn"
+                    id="copyBtn"
+                    onclick="copyContent()" disabled>
                         <i class="fa-solid fa-copy"></i> Copy Text
                     </button>
 
-                    <button class="action-btn" onclick="resetAll()">
+                    <button class="action-btn"
+                    onclick="resetAll()">
                         <i class="fa-solid fa-rotate"></i> Reset
                     </button>
 
@@ -957,8 +1446,10 @@ button {
                 <div class="info-box">
                     <i class="fa-solid fa-circle-info"></i>
                     <p>
-                        <strong>Tip:</strong> For printing, use a high-resolution PNG or SVG.
-                        SVG is recommended for barcode printing because it can scale without losing quality.
+                        <strong>Tip:</strong> For printing, use a
+                        high-resolution PNG or SVG. SVG is recommended
+                        for barcode printing because it can scale
+                        without losing quality.
                     </p>
                 </div>
 
@@ -970,16 +1461,15 @@ button {
 </main>
 
 <footer class="footer">
-    QR & Barcode Studio &copy; <span id="year"></span> |
+    QR & Barcode Studio &copy;
+    <span id="year"></span> |
     Professional Code Generator
 </footer>
 
 </div>
 
-<!-- PRINT CONTAINER -->
 <div id="printArea" style="display:none"></div>
 
-<!-- TOAST -->
 <div class="toast" id="toast">
     <i class="fa-solid fa-circle-check"></i>
     <span id="toastMessage">Success</span>
@@ -994,20 +1484,19 @@ button {
 let currentType = "qr";
 let currentContent = "";
 let generated = false;
-
 let qrGenerated = false;
 let barcodeGenerated = false;
 
 let qrTotal = 0;
 let barcodeTotal = 0;
-
 let toastTimer;
 
-document.getElementById("year").textContent = new Date().getFullYear();
+document.getElementById("year").textContent =
+    new Date().getFullYear();
 
 
 /* ==========================================
-   TOAST NOTIFICATIONS
+   TOAST
 ========================================== */
 
 function showToast(message, type = "success") {
@@ -1021,24 +1510,27 @@ function showToast(message, type = "success") {
         ? "fa-solid fa-circle-exclamation"
         : "fa-solid fa-circle-check";
 
-    document.getElementById("toastMessage").textContent = message;
+    document.getElementById("toastMessage").textContent =
+        message;
 
     clearTimeout(toastTimer);
 
     toastTimer = setTimeout(() => {
         toast.classList.remove("show");
-    }, 3000);
+    }, 3500);
 }
 
 
 /* ==========================================
-   UPDATE STATISTICS
+   STATISTICS
 ========================================== */
 
 function updateStats() {
 
     document.getElementById("qrCount").textContent = qrTotal;
-    document.getElementById("barcodeCount").textContent = barcodeTotal;
+
+    document.getElementById("barcodeCount").textContent =
+        barcodeTotal;
 
     document.getElementById("totalCount").textContent =
         qrTotal + barcodeTotal;
@@ -1046,7 +1538,7 @@ function updateStats() {
 
 
 /* ==========================================
-   SWITCH GENERATOR TYPE
+   SWITCH TYPE
 ========================================== */
 
 function switchType(type) {
@@ -1068,13 +1560,11 @@ function switchType(type) {
         type === "barcode" ? "block" : "none";
 
     clearPreview();
-
-    showToast(type === "qr" ? "QR Code mode selected" : "Barcode mode selected");
 }
 
 
 /* ==========================================
-   QR TYPE DYNAMIC FIELDS
+   DYNAMIC QR FIELDS
 ========================================== */
 
 function changeQRType() {
@@ -1090,12 +1580,14 @@ function changeQRType() {
         html = `
             <div class="field">
                 <label>Wi-Fi Network Name (SSID)</label>
-                <input class="input" id="wifiSSID" placeholder="Enter Wi-Fi name">
+                <input class="input" id="wifiSSID"
+                placeholder="Enter Wi-Fi name">
             </div>
 
             <div class="field">
                 <label>Wi-Fi Password</label>
-                <input class="input" id="wifiPassword" placeholder="Enter password">
+                <input class="input" id="wifiPassword"
+                type="password" placeholder="Enter password">
             </div>
 
             <div class="field">
@@ -1108,7 +1600,8 @@ function changeQRType() {
             </div>
 
             <label style="font-size:12px;display:flex;gap:8px;align-items:center">
-                <input type="checkbox" id="wifiHidden"> Hidden Network
+                <input type="checkbox" id="wifiHidden">
+                Hidden Network
             </label>
         `;
 
@@ -1117,15 +1610,20 @@ function changeQRType() {
         html = `
             <div class="field">
                 <label>Email Address</label>
-                <input class="input" id="emailAddress" type="email" placeholder="example@email.com">
+                <input class="input" id="emailAddress"
+                type="email" placeholder="example@email.com">
             </div>
+
             <div class="field">
                 <label>Subject</label>
-                <input class="input" id="emailSubject" placeholder="Email subject">
+                <input class="input" id="emailSubject"
+                placeholder="Email subject">
             </div>
+
             <div class="field">
                 <label>Message</label>
-                <textarea class="textarea" id="emailMessage" placeholder="Write your message..."></textarea>
+                <textarea class="textarea" id="emailMessage"
+                placeholder="Write your message..."></textarea>
             </div>
         `;
 
@@ -1134,7 +1632,8 @@ function changeQRType() {
         html = `
             <div class="field">
                 <label>Phone Number</label>
-                <input class="input" id="phoneNumber" type="tel" placeholder="+252 61 0000000">
+                <input class="input" id="phoneNumber"
+                type="tel" placeholder="+252 61 0000000">
             </div>
         `;
 
@@ -1143,11 +1642,14 @@ function changeQRType() {
         html = `
             <div class="field">
                 <label>Phone Number</label>
-                <input class="input" id="smsPhone" type="tel" placeholder="+252 61 0000000">
+                <input class="input" id="smsPhone"
+                type="tel" placeholder="+252 61 0000000">
             </div>
+
             <div class="field">
                 <label>SMS Message</label>
-                <textarea class="textarea" id="smsMessage" placeholder="Enter your message..."></textarea>
+                <textarea class="textarea" id="smsMessage"
+                placeholder="Enter your message..."></textarea>
             </div>
         `;
 
@@ -1156,11 +1658,14 @@ function changeQRType() {
         html = `
             <div class="field">
                 <label>Latitude</label>
-                <input class="input" id="latitude" type="number" step="any" placeholder="2.0469">
+                <input class="input" id="latitude"
+                type="number" step="any" placeholder="2.0469">
             </div>
+
             <div class="field">
                 <label>Longitude</label>
-                <input class="input" id="longitude" type="number" step="any" placeholder="45.3182">
+                <input class="input" id="longitude"
+                type="number" step="any" placeholder="45.3182">
             </div>
         `;
 
@@ -1168,10 +1673,20 @@ function changeQRType() {
 
         html = `
             <div class="field">
-                <label>${type === "url" ? "Website URL" : "Enter Your Content"}</label>
+                <label>${type === "url"
+                    ? "Website URL"
+                    : "Enter Your Content"}</label>
+
                 <textarea class="textarea" id="qrText"
-                    placeholder="${type === "url" ? "https://example.com" : "Enter your text..."}">${type === "url" ? "https://example.com" : ""}</textarea>
-                <p class="input-hint">Your content will be encoded into the QR code.</p>
+                placeholder="${type === "url"
+                    ? "https://example.com"
+                    : "Enter your text..."}">${type === "url"
+                    ? "https://example.com"
+                    : ""}</textarea>
+
+                <p class="input-hint">
+                    Your content will be encoded into the QR code.
+                </p>
             </div>
         `;
     }
@@ -1193,61 +1708,83 @@ function getQRContent() {
     if (type === "wifi") {
 
         const ssid = document.getElementById("wifiSSID").value.trim();
-        const password = document.getElementById("wifiPassword").value;
 
-        const security = document.getElementById("wifiSecurity").value;
-        const hidden = document.getElementById("wifiHidden").checked;
+        const password =
+            document.getElementById("wifiPassword").value;
 
-        if (!ssid) throw new Error("Please enter Wi-Fi network name.");
+        const security =
+            document.getElementById("wifiSecurity").value;
+
+        const hidden =
+            document.getElementById("wifiHidden").checked;
+
+        if (!ssid) {
+            throw new Error("Please enter Wi-Fi network name.");
+        }
+
+        if (security !== "nopass" && !password) {
+            throw new Error("Please enter Wi-Fi password.");
+        }
 
         function escapeWifi(value) {
             return value.replace(/([\\;,:"])/g, "\\$1");
         }
 
         return `WIFI:T:${security};S:${escapeWifi(ssid)};P:${escapeWifi(password)};H:${hidden ? "true" : "false"};;`;
-
     }
 
     if (type === "email") {
 
-        const email = document.getElementById("emailAddress").value.trim();
+        const email =
+            document.getElementById("emailAddress").value.trim();
 
-        const subject = document.getElementById("emailSubject").value;
-        const message = document.getElementById("emailMessage").value;
+        const subject =
+            document.getElementById("emailSubject").value;
+
+        const message =
+            document.getElementById("emailMessage").value;
 
         if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
             throw new Error("Please enter a valid email address.");
         }
 
         return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
-
     }
 
     if (type === "phone") {
 
-        const phone = document.getElementById("phoneNumber").value.trim();
+        const phone =
+            document.getElementById("phoneNumber").value.trim();
 
-        if (!phone) throw new Error("Please enter phone number.");
+        if (!phone) {
+            throw new Error("Please enter phone number.");
+        }
 
         return "tel:" + phone;
-
     }
 
     if (type === "sms") {
 
-        const phone = document.getElementById("smsPhone").value.trim();
-        const message = document.getElementById("smsMessage").value;
+        const phone =
+            document.getElementById("smsPhone").value.trim();
 
-        if (!phone) throw new Error("Please enter phone number.");
+        const message =
+            document.getElementById("smsMessage").value;
+
+        if (!phone) {
+            throw new Error("Please enter phone number.");
+        }
 
         return `sms:${phone}?body=${encodeURIComponent(message)}`;
-
     }
 
     if (type === "location") {
 
-        const lat = document.getElementById("latitude").value.trim();
-        const lng = document.getElementById("longitude").value.trim();
+        const lat =
+            document.getElementById("latitude").value.trim();
+
+        const lng =
+            document.getElementById("longitude").value.trim();
 
         if (lat === "" || lng === "") {
             throw new Error("Please enter latitude and longitude.");
@@ -1256,18 +1793,26 @@ function getQRContent() {
         const latitude = Number(lat);
         const longitude = Number(lng);
 
-        if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
-            !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
-            throw new Error("Please enter valid latitude and longitude.");
+        if (
+            !Number.isFinite(latitude) ||
+            latitude < -90 ||
+            latitude > 90 ||
+            !Number.isFinite(longitude) ||
+            longitude < -180 ||
+            longitude > 180
+        ) {
+            throw new Error("Please enter valid coordinates.");
         }
 
         return `geo:${latitude},${longitude}`;
-
     }
 
-    let content = document.getElementById("qrText").value.trim();
+    let content =
+        document.getElementById("qrText").value.trim();
 
-    if (!content) throw new Error("Please enter content.");
+    if (!content) {
+        throw new Error("Please enter content.");
+    }
 
     if (type === "url") {
 
@@ -1285,7 +1830,6 @@ function getQRContent() {
         } catch {
             throw new Error("Please enter a valid website URL.");
         }
-
     }
 
     return content;
@@ -1293,7 +1837,7 @@ function getQRContent() {
 
 
 /* ==========================================
-   GENERATE QR CODE
+   GENERATE QR
 ========================================== */
 
 async function generateQR() {
@@ -1302,29 +1846,29 @@ async function generateQR() {
 
     const canvas = document.getElementById("qrCanvas");
 
-    const size = Number(document.getElementById("qrSize").value);
+    const size =
+        Number(document.getElementById("qrSize").value);
 
-    const foreground = document.getElementById("qrForeground").value;
+    const foreground =
+        document.getElementById("qrForeground").value;
 
-    const background = document.getElementById("qrBackground").value;
+    const background =
+        document.getElementById("qrBackground").value;
 
-    const margin = Number(document.getElementById("qrMargin").value);
+    const margin =
+        Number(document.getElementById("qrMargin").value);
 
-    const correction = document.getElementById("qrCorrection").value;
+    const correction =
+        document.getElementById("qrCorrection").value;
 
     await QRCode.toCanvas(canvas, content, {
-
         width: size,
-
         margin: margin,
-
         errorCorrectionLevel: correction,
-
         color: {
             dark: foreground,
             light: background
         }
-
     });
 
     canvas.style.display = "block";
@@ -1337,53 +1881,40 @@ async function generateQR() {
 
     generated = true;
     qrGenerated = true;
-
     barcodeGenerated = false;
 
     qrTotal++;
 
     updateStats();
-
     updateResult(content);
-
     enableActions();
 
     showToast("QR Code generated successfully!");
-
 }
 
 
 /* ==========================================
-   BARCODE FORMAT HINTS
+   BARCODE HINTS
 ========================================== */
 
 function updateBarcodeHint() {
 
-    const format = document.getElementById("barcodeFormat").value;
+    const format =
+        document.getElementById("barcodeFormat").value;
 
     const hints = {
-
-        CODE128: "Supports letters, numbers and many special characters.",
-
+        CODE128: "Supports letters, numbers and special characters.",
         CODE39: "Supports uppercase letters, numbers and selected symbols.",
-
         EAN13: "Enter 12 or 13 numeric digits.",
-
         EAN8: "Enter 7 or 8 numeric digits.",
-
         UPC: "Enter 11 or 12 numeric digits.",
-
         ITF14: "Enter 13 or 14 numeric digits.",
-
         MSI: "Enter numeric digits only.",
-
-        pharmacode: "Enter a valid Pharmacode integer between 3 and 131070."
-
+        pharmacode: "Enter an integer between 3 and 131070."
     };
 
     document.getElementById("barcodeHint").textContent =
         hints[format] || "";
-
 }
 
 document.getElementById("barcodeFormat").addEventListener(
@@ -1397,27 +1928,37 @@ document.getElementById("barcodeFormat").addEventListener(
 
 function generateBarcode() {
 
-    const value = document.getElementById("barcodeText").value.trim();
+    const value =
+        document.getElementById("barcodeText").value.trim();
 
     if (!value) {
         throw new Error("Please enter barcode value.");
     }
 
-    const format = document.getElementById("barcodeFormat").value;
+    const format =
+        document.getElementById("barcodeFormat").value;
 
-    const svg = document.getElementById("barcodeSvg");
+    const svg =
+        document.getElementById("barcodeSvg");
 
-    const foreground = document.getElementById("barForeground").value;
+    const foreground =
+        document.getElementById("barForeground").value;
 
-    const background = document.getElementById("barBackground").value;
+    const background =
+        document.getElementById("barBackground").value;
 
-    const width = Number(document.getElementById("barWidth").value);
+    const width =
+        Number(document.getElementById("barWidth").value);
 
-    const height = Number(document.getElementById("barHeight").value);
+    const height =
+        Number(document.getElementById("barHeight").value);
 
-    const displayValue = document.getElementById("barDisplay").value === "true";
+    const displayValue =
+        document.getElementById("barDisplay").value === "true";
 
-    const numericFormats = ["EAN13", "EAN8", "UPC", "ITF14", "MSI", "pharmacode"];
+    const numericFormats = [
+        "EAN13", "EAN8", "UPC", "ITF14", "MSI", "pharmacode"
+    ];
 
     if (numericFormats.includes(format) && !/^\d+$/.test(value)) {
         throw new Error(format + " accepts numeric digits only.");
@@ -1427,7 +1968,7 @@ function generateBarcode() {
         EAN13: [12, 13],
         EAN8: [7, 8],
         UPC: [11, 12],
-        ITF14: [13, 14]
+        ITF14: [14, 14]
     };
 
     if (limits[format]) {
@@ -1435,62 +1976,60 @@ function generateBarcode() {
         const [min, max] = limits[format];
 
         if (value.length < min || value.length > max) {
-            throw new Error(`${format} requires ${min === max ? min : min + " or " + max} digits.`);
+            throw new Error(
+                `${format} requires ${min === max
+                    ? min
+                    : min + " or " + max} digits.`
+            );
         }
-
     }
 
-    if (format === "CODE39" && !/^[0-9A-Z .$/+%-]+$/.test(value)) {
-        throw new Error("CODE39 supports uppercase letters, numbers and selected symbols only.");
+    if (format === "CODE39" &&
+        !/^[0-9A-Z .$/+%-]+$/.test(value)) {
+        throw new Error(
+            "CODE39 supports uppercase letters and selected symbols only."
+        );
     }
 
     if (format === "pharmacode") {
 
         const number = Number(value);
 
-        if (!Number.isInteger(number) || number < 3 || number > 131070) {
-            throw new Error("Pharmacode must be an integer from 3 to 131070.");
+        if (!Number.isInteger(number) ||
+            number < 3 || number > 131070) {
+            throw new Error(
+                "Pharmacode must be an integer from 3 to 131070."
+            );
         }
     }
 
-    if (format === "ITF14" && value.length === 13) {
-        throw new Error("ITF14 requires 14 digits. Enter the complete barcode.");
+    if (format === "ITF14" && value.length !== 14) {
+        throw new Error("ITF14 requires exactly 14 digits.");
     }
 
     try {
 
+        svg.innerHTML = "";
+
         JsBarcode(svg, value, {
-
             format: format,
-
             lineColor: foreground,
-
             background: background,
-
             width: width,
-
             height: height,
-
             displayValue: displayValue,
-
             margin: 12,
-
             fontSize: 17,
-
-            textMargin: 7,
-
-            valid: function(valid) {
-                if (!valid) throw new Error("Invalid barcode data.");
-            }
-
+            textMargin: 7
         });
 
     } catch (error) {
 
         svg.innerHTML = "";
 
-        throw new Error(error.message || "Unable to generate this barcode.");
-
+        throw new Error(
+            error.message || "Unable to generate barcode."
+        );
     }
 
     svg.style.display = "block";
@@ -1502,21 +2041,16 @@ function generateBarcode() {
     currentContent = value;
 
     generated = true;
-
     barcodeGenerated = true;
-
     qrGenerated = false;
 
     barcodeTotal++;
 
     updateStats();
-
     updateResult(value);
-
     enableActions();
 
     showToast("Barcode generated successfully!");
-
 }
 
 
@@ -1526,31 +2060,47 @@ function generateBarcode() {
 
 async function generateCode() {
 
+    const button =
+        document.querySelector(".generate-btn");
+
+    const originalHTML = button.innerHTML;
+
     try {
 
-        if (typeof QRCode === "undefined" ||
-            typeof JsBarcode === "undefined") {
+        button.disabled = true;
 
-            throw new Error("Generator libraries not loaded. Check your internet connection.");
+        button.innerHTML = `
+            <i class="fa-solid fa-spinner fa-spin"></i>
+            Loading Libraries...
+        `;
 
-        }
+        await ensureLibraries();
+
+        button.innerHTML = `
+            <i class="fa-solid fa-spinner fa-spin"></i>
+            Generating...
+        `;
 
         if (currentType === "qr") {
-
             await generateQR();
-
         } else {
-
             generateBarcode();
-
         }
 
     } catch (error) {
 
-        showToast(error.message || "Generation failed.", "error");
+        console.error("Generator Error:", error);
 
+        showToast(
+            error.message || "Generation failed.",
+            "error"
+        );
+
+    } finally {
+
+        button.disabled = false;
+        button.innerHTML = originalHTML;
     }
-
 }
 
 
@@ -1560,18 +2110,18 @@ async function generateCode() {
 
 function updateResult(content) {
 
-    document.getElementById("resultInfo").style.display = "block";
+    document.getElementById("resultInfo").style.display =
+        "block";
 
     document.getElementById("resultContent").textContent =
         content.length > 250
         ? content.substring(0, 250) + "..."
         : content;
-
 }
 
 
 /* ==========================================
-   ENABLE ACTIONS
+   ACTION BUTTONS
 ========================================== */
 
 function enableActions() {
@@ -1585,14 +2135,8 @@ function enableActions() {
     ];
 
     buttons.forEach(id => {
-
         document.getElementById(id).disabled = !generated;
-
     });
-
-    // SVG is available for both generated formats.
-    document.getElementById("downloadSvg").disabled = !generated;
-
 }
 
 
@@ -1603,34 +2147,35 @@ function enableActions() {
 function clearPreview() {
 
     generated = false;
-
     qrGenerated = false;
-
     barcodeGenerated = false;
+    currentContent = "";
 
-    document.getElementById("qrCanvas").style.display = "none";
+    const canvas = document.getElementById("qrCanvas");
 
-    document.getElementById("barcodeSvg").style.display = "none";
+    canvas.style.display = "none";
 
-    document.getElementById("placeholder").style.display = "block";
-
-    document.getElementById("resultInfo").style.display = "none";
-
-    document.getElementById("qrCanvas").getContext("2d").clearRect(
-        0, 0,
-        document.getElementById("qrCanvas").width,
-        document.getElementById("qrCanvas").height
+    canvas.getContext("2d").clearRect(
+        0, 0, canvas.width, canvas.height
     );
 
-    document.getElementById("barcodeSvg").innerHTML = "";
+    const svg = document.getElementById("barcodeSvg");
+
+    svg.style.display = "none";
+    svg.innerHTML = "";
+
+    document.getElementById("placeholder").style.display =
+        "block";
+
+    document.getElementById("resultInfo").style.display =
+        "none";
 
     enableActions();
-
 }
 
 
 /* ==========================================
-   DOWNLOAD FILES
+   DOWNLOAD BLOB
 ========================================== */
 
 function downloadBlob(blob, filename) {
@@ -1640,39 +2185,49 @@ function downloadBlob(blob, filename) {
     const link = document.createElement("a");
 
     link.href = url;
-
     link.download = filename;
 
     document.body.appendChild(link);
 
     link.click();
-
     link.remove();
 
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+
+/* ==========================================
+   BARCODE SVG BLOB
+========================================== */
 
 function getBarcodeSvgBlob() {
 
-    const svg = document.getElementById("barcodeSvg");
+    const svg =
+        document.getElementById("barcodeSvg");
 
     const clone = svg.cloneNode(true);
 
-    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    clone.setAttribute(
+        "xmlns", "http://www.w3.org/2000/svg"
+    );
 
-    clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+    clone.setAttribute(
+        "xmlns:xlink", "http://www.w3.org/1999/xlink"
+    );
 
-    const source = new XMLSerializer().serializeToString(clone);
+    const source =
+        new XMLSerializer().serializeToString(clone);
 
     return new Blob(
         [source],
-        {type: "image/svg+xml;charset=utf-8"}
+        { type: "image/svg+xml;charset=utf-8" }
     );
-
 }
 
+
+/* ==========================================
+   DOWNLOAD PNG JPG SVG
+========================================== */
 
 async function downloadCode(format) {
 
@@ -1688,67 +2243,79 @@ async function downloadCode(format) {
 
             if (qrGenerated) {
 
-                const size = Number(document.getElementById("qrSize").value);
+                const size =
+                    Number(document.getElementById("qrSize").value);
 
-                const margin = Number(document.getElementById("qrMargin").value);
+                const margin =
+                    Number(document.getElementById("qrMargin").value);
 
-                const correction = document.getElementById("qrCorrection").value;
+                const correction =
+                    document.getElementById("qrCorrection").value;
 
-                const foreground = document.getElementById("qrForeground").value;
+                const foreground =
+                    document.getElementById("qrForeground").value;
 
-                const background = document.getElementById("qrBackground").value;
+                const background =
+                    document.getElementById("qrBackground").value;
 
-                const svgString = await QRCode.toString(currentContent, {
-
-                    type: "svg",
-
-                    width: size,
-
-                    margin: margin,
-
-                    errorCorrectionLevel: correction,
-
-                    color: {
-                        dark: foreground,
-                        light: background
+                const svgString = await QRCode.toString(
+                    currentContent,
+                    {
+                        type: "svg",
+                        width: size,
+                        margin: margin,
+                        errorCorrectionLevel: correction,
+                        color: {
+                            dark: foreground,
+                            light: background
+                        }
                     }
-
-                });
-
-                const blob = new Blob(
-                    [svgString],
-                    {type: "image/svg+xml;charset=utf-8"}
                 );
 
-                downloadBlob(blob, filename + ".svg");
+                downloadBlob(
+                    new Blob(
+                        [svgString],
+                        { type: "image/svg+xml;charset=utf-8" }
+                    ),
+                    filename + ".svg"
+                );
 
             } else {
 
-                downloadBlob(getBarcodeSvgBlob(), filename + ".svg");
-
+                downloadBlob(
+                    getBarcodeSvgBlob(),
+                    filename + ".svg"
+                );
             }
 
             showToast("SVG downloaded successfully!");
-
             return;
-
         }
 
         if (qrGenerated) {
 
-            const canvas = document.getElementById("qrCanvas");
+            const canvas =
+                document.getElementById("qrCanvas");
 
-            const mime = format === "jpg" ? "image/jpeg" : "image/png";
+            const mime =
+                format === "jpg"
+                ? "image/jpeg"
+                : "image/png";
 
-            const data = canvas.toDataURL(mime, 0.95);
+            canvas.toBlob(blob => {
 
-            const link = document.createElement("a");
+                if (!blob) {
+                    showToast("Image export failed.", "error");
+                    return;
+                }
 
-            link.href = data;
+                downloadBlob(blob, filename + "." + format);
 
-            link.download = filename + "." + format;
+                showToast(
+                    format.toUpperCase() + " downloaded successfully!"
+                );
 
-            link.click();
+            }, mime, 0.95);
 
         } else {
 
@@ -1760,74 +2327,79 @@ async function downloadCode(format) {
 
             image.onload = function() {
 
-                const canvas = document.createElement("canvas");
-
                 const scale = 3;
 
-                canvas.width = image.width * scale;
+                const canvas =
+                    document.createElement("canvas");
 
+                canvas.width = image.width * scale;
                 canvas.height = image.height * scale;
 
                 const ctx = canvas.getContext("2d");
 
-                ctx.fillStyle = document.getElementById("barBackground").value;
+                ctx.fillStyle =
+                    document.getElementById("barBackground").value;
 
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillRect(
+                    0, 0, canvas.width, canvas.height
+                );
 
                 ctx.drawImage(
                     image,
-                    0,
-                    0,
+                    0, 0,
                     canvas.width,
                     canvas.height
                 );
 
-                const mime = format === "jpg" ? "image/jpeg" : "image/png";
+                const mime =
+                    format === "jpg"
+                    ? "image/jpeg"
+                    : "image/png";
 
                 canvas.toBlob(blob => {
 
-                    if (!blob) {
-
-                        showToast("Unable to export image.", "error");
-
-                        URL.revokeObjectURL(svgUrl);
-
-                        return;
-
-                    }
-
-                    downloadBlob(blob, filename + "." + format);
-
                     URL.revokeObjectURL(svgUrl);
 
-                    showToast(format.toUpperCase() + " downloaded successfully!");
+                    if (!blob) {
+                        showToast("Unable to export image.", "error");
+                        return;
+                    }
+
+                    downloadBlob(
+                        blob,
+                        filename + "." + format
+                    );
+
+                    showToast(
+                        format.toUpperCase() +
+                        " downloaded successfully!"
+                    );
 
                 }, mime, 0.95);
-
             };
 
             image.onerror = function() {
 
                 URL.revokeObjectURL(svgUrl);
 
-                showToast("Unable to convert barcode image.", "error");
-
+                showToast(
+                    "Unable to convert barcode image.",
+                    "error"
+                );
             };
 
             image.src = svgUrl;
-
-            return;
-
         }
-
-        showToast(format.toUpperCase() + " downloaded successfully!");
 
     } catch (error) {
 
-        showToast("Download failed: " + error.message, "error");
+        console.error(error);
 
+        showToast(
+            "Download failed: " + error.message,
+            "error"
+        );
     }
-
 }
 
 
@@ -1847,7 +2419,8 @@ async function copyContent() {
 
     } catch {
 
-        const textarea = document.createElement("textarea");
+        const textarea =
+            document.createElement("textarea");
 
         textarea.value = currentContent;
 
@@ -1855,7 +2428,8 @@ async function copyContent() {
 
         textarea.select();
 
-        const success = document.execCommand("copy");
+        const success =
+            document.execCommand("copy");
 
         textarea.remove();
 
@@ -1863,32 +2437,32 @@ async function copyContent() {
             success ? "Content copied!" : "Copy failed.",
             success ? "success" : "error"
         );
-
     }
-
 }
 
 
 /* ==========================================
-   PRINT CODE
+   PRINT
 ========================================== */
 
 function printCode() {
 
     if (!generated) return;
 
-    const printArea = document.getElementById("printArea");
+    const printArea =
+        document.getElementById("printArea");
 
     printArea.innerHTML = "";
 
     if (qrGenerated) {
 
-        const canvas = document.getElementById("qrCanvas");
+        const canvas =
+            document.getElementById("qrCanvas");
 
-        const clone = document.createElement("canvas");
+        const clone =
+            document.createElement("canvas");
 
         clone.width = canvas.width;
-
         clone.height = canvas.height;
 
         clone.getContext("2d").drawImage(canvas, 0, 0);
@@ -1897,16 +2471,15 @@ function printCode() {
 
     } else {
 
-        const clone = document.getElementById("barcodeSvg").cloneNode(true);
+        const clone =
+            document.getElementById("barcodeSvg").cloneNode(true);
 
         clone.style.display = "block";
 
         printArea.appendChild(clone);
-
     }
 
     window.print();
-
 }
 
 
@@ -1930,7 +2503,8 @@ function resetAll() {
 
     document.getElementById("qrMarginValue").textContent = "4";
 
-    document.getElementById("barcodeText").value = "123456789012";
+    document.getElementById("barcodeText").value =
+        "123456789012";
 
     document.getElementById("barcodeFormat").value = "CODE128";
 
@@ -1948,23 +2522,15 @@ function resetAll() {
 
     document.getElementById("barDisplay").value = "true";
 
-    document.getElementById("qrDynamicFields").innerHTML = `
-        <div class="field">
-            <label>Enter Your Content</label>
-            <textarea class="textarea" id="qrText" placeholder="Enter text, website URL or other content...">https://example.com</textarea>
-        </div>
-    `;
+    changeQRType();
 
     switchType("qr");
-
-    currentContent = "";
 
     clearPreview();
 
     updateBarcodeHint();
 
     showToast("Generator reset successfully!");
-
 }
 
 
@@ -1979,11 +2545,8 @@ function bindRange(inputId, outputId) {
     const output = document.getElementById(outputId);
 
     input.addEventListener("input", () => {
-
         output.textContent = input.value;
-
     });
-
 }
 
 bindRange("qrMargin", "qrMarginValue");
@@ -1994,11 +2557,49 @@ bindRange("barHeight", "barHeightValue");
 
 
 /* ==========================================
+   LIBRARY STATUS
+========================================== */
+
+window.addEventListener("load", async function() {
+
+    const status =
+        document.getElementById("libraryStatus");
+
+    try {
+
+        await ensureLibraries();
+
+        status.innerHTML = `
+            <i class="fa-solid fa-circle-check"></i>
+            Libraries Ready
+        `;
+
+        status.style.background = "#ecfdf3";
+        status.style.color = "#15803d";
+
+        console.log("QR Code Library: READY");
+        console.log("Barcode Library: READY");
+
+    } catch (error) {
+
+        console.error("Library initialization:", error);
+
+        status.innerHTML = `
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            Library Error
+        `;
+
+        status.style.background = "#fef2f2";
+        status.style.color = "#dc2626";
+    }
+});
+
+
+/* ==========================================
    INITIALIZATION
 ========================================== */
 
 updateStats();
-
 updateBarcodeHint();
 
 </script>
